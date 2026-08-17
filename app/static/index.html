@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Civic Complaint Control Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --ink:#122036; --ink-2:#1b2e4a; --paper:#F2EFE7; --paper-2:#E6E1D4;
+    --slate:#5B6472; --line:#D8D2C2;
+    --critical:#C1440E; --high:#D98E04; --medium:#2B6CB0; --low:#4F7942;
+    --white:#FFFFFF; --radius:2px;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; background:var(--paper); color:var(--ink); font-family:'IBM Plex Sans', sans-serif; -webkit-font-smoothing:antialiased;}
+  ::selection{background:var(--critical); color:var(--white);}
+  a{color:inherit;}
+  .hidden{display:none !important;}
+
+  .topbar{
+    background:var(--ink); color:var(--paper); padding:22px 40px;
+    display:flex; align-items:baseline; justify-content:space-between;
+    border-bottom:4px solid var(--critical);
+  }
+  .topbar .brand{font-family:'Space Grotesk', sans-serif; font-weight:700; font-size:22px;}
+  .topbar .brand small{
+    display:block; font-family:'IBM Plex Mono', monospace; font-weight:400; font-size:11px;
+    letter-spacing:0.14em; text-transform:uppercase; color:#9AA7BD; margin-top:4px;
+  }
+  .topbar .right{display:flex; align-items:center; gap:18px;}
+  .topbar .who{font-family:'IBM Plex Mono', monospace; font-size:12px; color:#9AA7BD; text-align:right;}
+  .topbar .who .role-badge{
+    display:inline-block; margin-left:8px; padding:2px 8px; border-radius:999px;
+    background:var(--critical); color:var(--white); font-size:10px; text-transform:uppercase; letter-spacing:0.06em;
+  }
+  .logout-btn{
+    background:transparent; border:1px solid #3d4f6b; color:var(--paper);
+    font-family:'IBM Plex Mono', monospace; font-size:11px; padding:7px 12px;
+    cursor:pointer; border-radius:var(--radius); text-transform:uppercase; letter-spacing:0.06em;
+  }
+  .logout-btn:hover{border-color:var(--critical); color:var(--critical);}
+
+  .wrap{max-width:1320px; margin:0 auto; padding:32px 40px 80px;}
+
+  .auth-shell{
+    min-height:calc(100vh - 90px); display:flex; align-items:center; justify-content:center;
+    padding:40px 20px;
+  }
+  .auth-card{
+    width:100%; max-width:420px; background:var(--white); border:1px solid var(--line); padding:32px;
+  }
+  .auth-card h2{font-family:'Space Grotesk', sans-serif; font-size:20px; margin:0 0 4px;}
+  .auth-card .sub{font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--slate); margin-bottom:22px;}
+  .auth-tabs{display:flex; border-bottom:1px solid var(--line); margin-bottom:20px;}
+  .auth-tab{
+    flex:1; text-align:center; padding:10px; font-family:'IBM Plex Mono', monospace;
+    font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--slate);
+    cursor:pointer; border-bottom:2px solid transparent;
+  }
+  .auth-tab.active{color:var(--ink); border-bottom-color:var(--critical);}
+  .auth-error{
+    background:#FBEAE3; border-left:3px solid var(--critical); color:#7A2A0C;
+    font-size:12.5px; padding:9px 12px; margin-bottom:14px; display:none;
+  }
+  .auth-error.show{display:block;}
+  .auth-hint{
+    font-family:'IBM Plex Mono', monospace; font-size:10.5px; color:var(--slate);
+    margin-top:16px; line-height:1.6; border-top:1px dashed var(--line); padding-top:14px;
+  }
+
+  .stat-strip{display:grid; grid-template-columns:repeat(5,1fr); gap:1px; background:var(--line); border:1px solid var(--line); margin-bottom:28px;}
+  .stat{background:var(--paper); padding:18px 20px;}
+  .stat .label{font-family:'IBM Plex Mono', monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:0.12em; color:var(--slate); margin-bottom:8px;}
+  .stat .value{font-family:'Space Grotesk', sans-serif; font-size:32px; font-weight:700; line-height:1;}
+  .stat.crit .value{color:var(--critical);}
+
+  .grid{display:grid; grid-template-columns:1.05fr 1.4fr; gap:28px;}
+  @media (max-width:980px){ .grid{grid-template-columns:1fr;} }
+
+  .panel{background:var(--white); border:1px solid var(--line);}
+  .panel-head{display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--line);}
+  .panel-head h2{font-family:'Space Grotesk', sans-serif; font-size:15px; margin:0; font-weight:600;}
+  .panel-head .eyebrow{font-family:'IBM Plex Mono', monospace; font-size:10px; letter-spacing:0.14em; text-transform:uppercase; color:var(--slate);}
+  .panel-body{padding:20px;}
+
+  form label{display:block; font-family:'IBM Plex Mono', monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:0.1em; color:var(--slate); margin:14px 0 6px;}
+  form label:first-child{margin-top:0;}
+  input[type=text], input[type=email], input[type=password], textarea{
+    width:100%; border:1px solid var(--line); background:var(--paper); padding:10px 12px;
+    font-family:'IBM Plex Sans', sans-serif; font-size:14px; color:var(--ink); border-radius:var(--radius);
+  }
+  textarea{min-height:110px; resize:vertical;}
+  input:focus, textarea:focus, button:focus{outline:2px solid var(--medium); outline-offset:1px;}
+  .submit-btn{
+    margin-top:18px; width:100%; background:var(--ink); color:var(--paper); border:none;
+    padding:13px 16px; font-family:'Space Grotesk', sans-serif; font-weight:600; font-size:14px;
+    letter-spacing:0.02em; cursor:pointer; border-radius:var(--radius);
+  }
+  .submit-btn:hover{background:var(--ink-2);}
+  .submit-btn:disabled{opacity:0.5; cursor:progress;}
+
+  .result{margin-top:20px; border-top:2px dashed var(--line); padding-top:18px; display:none;}
+  .result.show{display:block;}
+  .tag-row{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;}
+  .tag{font-family:'IBM Plex Mono', monospace; font-size:11px; padding:4px 9px; border-radius:999px; color:var(--white); text-transform:uppercase; letter-spacing:0.05em;}
+  .tag.dept{background:var(--ink);}
+  .tag.Critical{background:var(--critical);}
+  .tag.High{background:var(--high); color:var(--ink);}
+  .tag.Medium{background:var(--medium);}
+  .tag.Low{background:var(--low);}
+  .conf{font-family:'IBM Plex Mono', monospace; font-size:11px; color:var(--slate); margin-bottom:14px;}
+  .draft-box{background:var(--paper); border-left:3px solid var(--medium); padding:12px 14px; font-size:13px; line-height:1.55; white-space:pre-wrap; margin-bottom:14px;}
+  .similar-item{padding:10px 0; border-bottom:1px solid var(--line); font-size:12.5px;}
+  .similar-item:last-child{border-bottom:none;}
+  .similar-item .meta{font-family:'IBM Plex Mono', monospace; color:var(--slate); font-size:10.5px; margin-top:3px;}
+
+  .queue-list{display:flex; flex-direction:column; gap:10px;}
+  .ticket{position:relative; display:flex; border:1px solid var(--line); background:var(--paper);}
+  .ticket .spine{width:8px; flex-shrink:0;}
+  .ticket .spine.Critical{background:var(--critical);}
+  .ticket .spine.High{background:var(--high);}
+  .ticket .spine.Medium{background:var(--medium);}
+  .ticket .spine.Low{background:var(--low);}
+  .ticket .body{flex:1; padding:12px 16px;}
+  .ticket-top{display:flex; justify-content:space-between; align-items:baseline; font-family:'IBM Plex Mono', monospace; font-size:10.5px; color:var(--slate); margin-bottom:6px;}
+  .ticket-top .id{font-weight:500; color:var(--ink);}
+  .ticket-dept{font-family:'Space Grotesk', sans-serif; font-weight:600; font-size:13.5px; margin-bottom:4px;}
+  .ticket-text{font-size:12.5px; color:#33404F; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+  .ticket-priority{font-family:'IBM Plex Mono', monospace; font-size:10px; text-transform:uppercase; letter-spacing:0.08em; margin-top:6px; display:flex; justify-content:space-between; align-items:center;}
+  .ticket-priority.Critical{color:var(--critical);}
+  .ticket-priority.High{color:#8a5f00;}
+  .ticket-priority.Medium{color:var(--medium);}
+  .ticket-priority.Low{color:var(--low);}
+  .status-select{
+    font-family:'IBM Plex Mono', monospace; font-size:10px; padding:3px 6px; border:1px solid var(--line);
+    background:var(--white); color:var(--ink); border-radius:var(--radius); text-transform:none;
+  }
+
+  .charts-row{display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-top:20px;}
+  .chart-box{border:1px solid var(--line); padding:14px;}
+  .chart-box h3{font-family:'IBM Plex Mono', monospace; font-size:10.5px; text-transform:uppercase; letter-spacing:0.1em; color:var(--slate); margin:0 0 10px;}
+  canvas{max-height:220px;}
+
+  .empty{font-family:'IBM Plex Mono', monospace; font-size:12px; color:var(--slate); padding:24px 0; text-align:center;}
+  .footnote{margin-top:30px; font-family:'IBM Plex Mono', monospace; font-size:10.5px; color:var(--slate); line-height:1.6; border-top:1px solid var(--line); padding-top:16px;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">CIVIC COMPLAINT CONTROL ROOM
+    <small>AI Classification &middot; RAG Retrieval &middot; Priority Triage</small>
+  </div>
+  <div class="right hidden" id="topbarLoggedIn">
+    <div class="who" id="whoLine"></div>
+    <button class="logout-btn" id="logoutBtn">Log out</button>
+  </div>
+</div>
+
+<div class="auth-shell" id="authShell">
+  <div class="auth-card">
+    <div class="auth-tabs">
+      <div class="auth-tab active" data-tab="login">Log In</div>
+      <div class="auth-tab" data-tab="register">Register (Citizen)</div>
+    </div>
+
+    <div class="auth-error" id="authError"></div>
+
+    <form id="loginForm">
+      <h2>Welcome back</h2>
+      <div class="sub">Citizens and government staff use the same login &mdash; your role is read from your account.</div>
+      <label for="loginEmail">Email</label>
+      <input type="email" id="loginEmail" required>
+      <label for="loginPassword">Password</label>
+      <input type="password" id="loginPassword" required>
+      <button type="submit" class="submit-btn">Log In</button>
+      <div class="auth-hint">Government staff: contact your system administrator for an account &mdash; admin accounts are provisioned separately and can't be self-registered.</div>
+    </form>
+
+    <form id="registerForm" class="hidden">
+      <h2>Create a citizen account</h2>
+      <div class="sub">File complaints and track your own history.</div>
+      <label for="regName">Full Name</label>
+      <input type="text" id="regName" required>
+      <label for="regEmail">Email</label>
+      <input type="email" id="regEmail" required>
+      <label for="regPassword">Password</label>
+      <input type="password" id="regPassword" required minlength="6">
+      <button type="submit" class="submit-btn">Create Account</button>
+    </form>
+  </div>
+</div>
+
+<div class="wrap hidden" id="citizenView">
+  <div class="grid">
+    <div class="panel">
+      <div class="panel-head"><h2>File a Complaint</h2><span class="eyebrow">Intake Form</span></div>
+      <div class="panel-body">
+        <form id="complaintForm">
+          <label for="location">Location</label>
+          <input type="text" id="location" required placeholder="Street, colony, or landmark">
+          <label for="text">Complaint Description</label>
+          <textarea id="text" required placeholder="Describe the issue in detail&hellip;"></textarea>
+          <button type="submit" class="submit-btn" id="submitBtn">Classify &amp; Submit</button>
+        </form>
+
+        <div class="result" id="result">
+          <div class="tag-row" id="tagRow"></div>
+          <div class="conf" id="confLine"></div>
+          <div class="eyebrow" style="margin-bottom:8px;">Drafted Response (RAG-grounded)</div>
+          <div class="draft-box" id="draftBox"></div>
+          <div class="eyebrow" style="margin-bottom:4px;">Similar Historical Cases</div>
+          <div id="similarList"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><h2>My Complaint History</h2><span class="eyebrow" id="myCount">&mdash;</span></div>
+      <div class="panel-body">
+        <div class="queue-list" id="myComplaintsList">
+          <div class="empty">You haven't filed any complaints yet.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap hidden" id="adminView">
+  <div class="stat-strip" id="statStrip">
+    <div class="stat"><div class="label">Total Filed</div><div class="value" id="statTotal">&mdash;</div></div>
+    <div class="stat"><div class="label">Open</div><div class="value" id="statOpen">&mdash;</div></div>
+    <div class="stat"><div class="label">Resolved</div><div class="value" id="statResolved">&mdash;</div></div>
+    <div class="stat crit"><div class="label">Critical Queue</div><div class="value" id="statCritical">&mdash;</div></div>
+    <div class="stat"><div class="label">Avg. Resolution</div><div class="value" id="statAvgRes">&mdash;</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head"><h2>Priority Queue</h2><span class="eyebrow" id="queueCount">&mdash;</span></div>
+    <div class="panel-body">
+      <div class="queue-list" id="queueList"><div class="empty">No open complaints.</div></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:28px;">
+    <div class="panel-head"><h2>Department &amp; Priority Breakdown</h2><span class="eyebrow">Live Analytics</span></div>
+    <div class="panel-body">
+      <div class="charts-row">
+        <div class="chart-box"><h3>By Department</h3><canvas id="deptChart"></canvas></div>
+        <div class="chart-box"><h3>By Priority</h3><canvas id="priorityChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footnote">
+    PIPELINE &mdash; Department: TF-IDF (1-2 grams) + calibrated Linear SVM &middot;
+    Priority: Random Forest over SVD-reduced TF-IDF + engineered urgency/negativity/recurrence signals &middot;
+    Retrieval: Sentence-Transformers (all-MiniLM-L6-v2) embeddings in a FAISS cosine index.
+  </div>
+</div>
+
+<script>
+const PRIORITY_COLORS = {Critical:'#C1440E', High:'#D98E04', Medium:'#2B6CB0', Low:'#4F7942'};
+let deptChart, priorityChart;
+let currentUser = null;
+
+function getToken(){ return localStorage.getItem('civic_token'); }
+function setToken(t){ localStorage.setItem('civic_token', t); }
+function clearToken(){ localStorage.removeItem('civic_token'); }
+
+async function apiFetch(url, opts={}){
+  const token = getToken();
+  const headers = Object.assign({}, opts.headers || {});
+  if(token) headers['Authorization'] = 'Bearer ' + token;
+  const res = await fetch(url, Object.assign({}, opts, {headers}));
+  if(res.status === 401){
+    clearToken();
+    showAuthScreen();
+    throw new Error('Session expired, please log in again.');
+  }
+  if(!res.ok){
+    const err = await res.json().catch(()=>({detail:res.statusText}));
+    throw new Error(err.detail || 'Request failed');
+  }
+  return res.json();
+}
+
+function showAuthScreen(){
+  document.getElementById('authShell').classList.remove('hidden');
+  document.getElementById('citizenView').classList.add('hidden');
+  document.getElementById('adminView').classList.add('hidden');
+  document.getElementById('topbarLoggedIn').classList.add('hidden');
+}
+
+function showAppScreen(){
+  document.getElementById('authShell').classList.add('hidden');
+  document.getElementById('topbarLoggedIn').classList.remove('hidden');
+  document.getElementById('whoLine').innerHTML =
+    currentUser.name + '<span class="role-badge">' + currentUser.role + '</span>';
+
+  if(currentUser.role === 'admin'){
+    document.getElementById('adminView').classList.remove('hidden');
+    document.getElementById('citizenView').classList.add('hidden');
+    loadStats(); loadQueue();
+  } else {
+    document.getElementById('citizenView').classList.remove('hidden');
+    document.getElementById('adminView').classList.add('hidden');
+    loadMyComplaints();
+  }
+}
+
+document.querySelectorAll('.auth-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('authError').classList.remove('show');
+    if(tab.dataset.tab === 'login'){
+      document.getElementById('loginForm').classList.remove('hidden');
+      document.getElementById('registerForm').classList.add('hidden');
+    } else {
+      document.getElementById('loginForm').classList.add('hidden');
+      document.getElementById('registerForm').classList.remove('hidden');
+    }
+  });
+});
+
+function showAuthError(msg){
+  const el = document.getElementById('authError');
+  el.textContent = msg; el.classList.add('show');
+}
+
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try{
+    const data = await apiFetch('/api/auth/login', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        email: document.getElementById('loginEmail').value,
+        password: document.getElementById('loginPassword').value
+      })
+    });
+    setToken(data.access_token);
+    currentUser = data.user;
+    showAppScreen();
+  }catch(err){ showAuthError(err.message); }
+});
+
+document.getElementById('registerForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try{
+    const data = await apiFetch('/api/auth/register', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        name: document.getElementById('regName').value,
+        email: document.getElementById('regEmail').value,
+        password: document.getElementById('regPassword').value
+      })
+    });
+    setToken(data.access_token);
+    currentUser = data.user;
+    showAppScreen();
+  }catch(err){ showAuthError(err.message); }
+});
+
+document.getElementById('logoutBtn').addEventListener('click', () => {
+  clearToken();
+  currentUser = null;
+  showAuthScreen();
+});
+
+document.getElementById('complaintForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true; btn.textContent = 'Classifying…';
+
+  const payload = {
+    citizen_name: currentUser.name,
+    citizen_contact: currentUser.email,
+    location: document.getElementById('location').value,
+    text: document.getElementById('text').value,
+  };
+
+  try{
+    const res = await apiFetch('/api/complaints', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)
+    });
+    const c = res.classification;
+    document.getElementById('tagRow').innerHTML =
+      `<span class="tag dept">${c.department}</span><span class="tag ${c.priority}">${c.priority} priority</span>`;
+    document.getElementById('confLine').textContent =
+      `department confidence ${(c.department_confidence*100).toFixed(1)}%  ·  priority score ${(c.priority_score*100).toFixed(1)}/100`;
+    document.getElementById('draftBox').textContent = c.drafted_response;
+
+    const simEl = document.getElementById('similarList');
+    simEl.innerHTML = c.similar_cases.length === 0
+      ? '<div class="empty">No similar past cases found.</div>'
+      : c.similar_cases.map(s => `
+          <div class="similar-item">"${s.text}"
+            <div class="meta">#${s.complaint_id} · ${s.department} · ${s.priority} · similarity ${(s.similarity*100).toFixed(0)}%</div>
+          </div>`).join('');
+
+    document.getElementById('result').classList.add('show');
+    document.getElementById('complaintForm').reset();
+    loadMyComplaints();
+  }catch(err){
+    alert('Submission failed: ' + err.message);
+  }finally{
+    btn.disabled = false; btn.textContent = 'Classify & Submit';
+  }
+});
+
+async function loadMyComplaints(){
+  try{
+    const rows = await apiFetch('/api/complaints?limit=100');
+    const list = document.getElementById('myComplaintsList');
+    document.getElementById('myCount').textContent = rows.length + ' filed';
+    list.innerHTML = rows.length === 0
+      ? '<div class="empty">You haven\'t filed any complaints yet.</div>'
+      : rows.map(r => ticketHTML(r, false)).join('');
+  }catch(e){ console.error(e); }
+}
+
+async function loadStats(){
+  try{
+    const s = await apiFetch('/api/dashboard/stats');
+    document.getElementById('statTotal').textContent = s.total_complaints;
+    document.getElementById('statOpen').textContent = s.open_complaints;
+    document.getElementById('statResolved').textContent = s.resolved_complaints;
+    document.getElementById('statCritical').textContent = s.by_priority.Critical || 0;
+    document.getElementById('statAvgRes').textContent = s.avg_resolution_hours ? s.avg_resolution_hours.toFixed(1) + 'h' : '—';
+    renderCharts(s.by_department, s.by_priority);
+  }catch(e){ console.error(e); }
+}
+
+function renderCharts(byDept, byPriority){
+  const deptLabels = Object.keys(byDept), deptValues = Object.values(byDept);
+  const prioLabels = ['Critical','High','Medium','Low'].filter(p => byPriority[p] !== undefined);
+  const prioValues = prioLabels.map(p => byPriority[p]);
+  if(deptChart) deptChart.destroy();
+  if(priorityChart) priorityChart.destroy();
+  deptChart = new Chart(document.getElementById('deptChart'), {
+    type:'bar', data:{labels:deptLabels, datasets:[{data:deptValues, backgroundColor:'#122036', borderRadius:2}]},
+    options:{indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{ticks:{font:{family:'IBM Plex Mono', size:10}}}, y:{ticks:{font:{family:'IBM Plex Mono', size:10}}}}}
+  });
+  priorityChart = new Chart(document.getElementById('priorityChart'), {
+    type:'doughnut', data:{labels:prioLabels, datasets:[{data:prioValues, backgroundColor:prioLabels.map(p=>PRIORITY_COLORS[p])}]},
+    options:{plugins:{legend:{position:'bottom', labels:{font:{family:'IBM Plex Mono', size:10}}}}}
+  });
+}
+
+async function loadQueue(){
+  try{
+    const rows = await apiFetch('/api/dashboard/high-priority-queue');
+    const list = document.getElementById('queueList');
+    document.getElementById('queueCount').textContent = rows.length + ' open';
+    list.innerHTML = rows.length === 0
+      ? '<div class="empty">No open complaints.</div>'
+      : rows.map(r => ticketHTML(r, true)).join('');
+
+    list.querySelectorAll('.status-select').forEach(sel => {
+      sel.addEventListener('change', async (e) => {
+        const id = e.target.dataset.id;
+        try{
+          await apiFetch(`/api/complaints/${id}/status`, {
+            method:'PATCH', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({status: e.target.value})
+          });
+          loadQueue(); loadStats();
+        }catch(err){ alert('Update failed: ' + err.message); }
+      });
+    });
+  }catch(e){ console.error(e); }
+}
+
+function ticketHTML(r, withStatusControl){
+  const statusControl = withStatusControl ? `
+    <select class="status-select" data-id="${r.id}">
+      ${['Open','In Progress','Resolved','Closed'].map(s => `<option value="${s}" ${s===r.status?'selected':''}>${s}</option>`).join('')}
+    </select>` : `<span>${r.status}</span>`;
+  return `
+    <div class="ticket">
+      <div class="spine ${r.priority}"></div>
+      <div class="body">
+        <div class="ticket-top"><span class="id">#${String(r.id).padStart(4,'0')}</span><span>${r.location}</span></div>
+        <div class="ticket-dept">${r.department}</div>
+        <div class="ticket-text">${r.text}</div>
+        <div class="ticket-priority ${r.priority}"><span>${r.priority}</span>${statusControl}</div>
+      </div>
+    </div>`;
+}
+
+(async function boot(){
+  if(!getToken()){ showAuthScreen(); return; }
+  try{
+    currentUser = await apiFetch('/api/auth/me');
+    showAppScreen();
+  }catch(e){
+    showAuthScreen();
+  }
+})();
+
+setInterval(() => {
+  if(!currentUser) return;
+  if(currentUser.role === 'admin'){ loadStats(); loadQueue(); }
+  else { loadMyComplaints(); }
+}, 15000);
+</script>
+
+</body>
+</html>

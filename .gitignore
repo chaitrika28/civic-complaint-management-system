@@ -1,0 +1,9 @@
+venv/
+__pycache__/
+*.pyc
+.env
+data/civic_dev.db
+data/complaints_seed.csv
+models/*.joblib
+models/*.faiss
+.DS_Store
